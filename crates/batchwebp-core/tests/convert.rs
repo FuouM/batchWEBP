@@ -62,7 +62,7 @@ fn output_folder_resume_and_in_place() {
         let d = Delay::from_numer_denom_ms(100, 1);
         enc.encode_frames([Frame::from_parts(noise(16, 16, false), 0, 0, d), Frame::from_parts(noise(16, 16, true), 0, 0, d)]).unwrap();
     }
-    std::fs::write(src.join("broken.png"), b"not a png").unwrap();
+    std::fs::write(src.join("sub/broken.png"), b"not a png").unwrap();
     std::fs::write(src.join("notes.txt"), b"ignored").unwrap();
 
     // Output-folder mode, lossless, always write the WebP so every convertible file shows up.
@@ -71,9 +71,14 @@ fn output_folder_resume_and_in_place() {
     opts.output = Some(out.clone());
     opts.keep_smaller_original = false;
     let progress = Progress::default();
-    run(&opts, &AtomicBool::new(false), &progress).unwrap();
+    let log = run(&opts, &AtomicBool::new(false), &progress).unwrap();
     let s = progress.snapshot();
-    assert_eq!((s.found, s.converted, s.kept, s.failed), (8, 5, 2, 1), "counts");
+    assert_eq!((s.found, s.converted, s.kept, s.failed, s.moved), (8, 5, 2, 1, 1), "counts");
+    let errors = root.join("in_errors");
+    assert!(errors.join("sub/broken.png").exists() && !src.join("sub/broken.png").exists(), "failed file moved");
+    assert_eq!(log.parent(), Some(out.as_path()), "log in output folder");
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert!(text.contains("broken.png: decode") && text.contains("moved to") && text.contains("failed 1 (moved 1)"), "{text}");
     assert_lossless(&opaque, &webp_rgba(&out.join("opaque.webp")), "opaque");
     assert_lossless(&alpha, &webp_rgba(&out.join("sub/alpha.webp")), "alpha");
     assert_lossless(&opaque, &webp_rgba(&out.join("sub/deeper/b.webp")), "bmp");
@@ -88,17 +93,24 @@ fn output_folder_resume_and_in_place() {
     let s = progress.snapshot();
     assert_eq!((s.skipped, s.converted), (7, 0), "rerun skips");
 
-    // In place, near-lossless, keep originals that do not shrink.
+    // In place, near-lossless, keep originals that do not shrink. A second broken file under the
+    // same name stays: the error folder already holds one, and moving must not replace it.
+    std::fs::write(src.join("sub/broken.png"), b"still not a png").unwrap();
     let mut opts = Options::new(src.clone());
     opts.output = None;
     opts.encoding = Encoding { mode: Mode::NearLossless, ..Encoding::default() };
     let progress = Progress::default();
-    run(&opts, &AtomicBool::new(false), &progress).unwrap();
+    let log = run(&opts, &AtomicBool::new(false), &progress).unwrap();
     let s = progress.snapshot();
     // Near-lossless may drop 16-bit to 8-bit; the noisy JPEG grows as WebP and stays.
-    assert!(src.join("anim.gif").exists() && src.join("broken.png").exists() && src.join("photo.jpg").exists());
+    assert!(src.join("anim.gif").exists() && src.join("photo.jpg").exists());
     assert!(src.join("deep16.webp").exists() && !src.join("deep16.png").exists() && !src.join("opaque.png").exists());
-    assert_eq!((s.converted, s.kept, s.failed), (5, 2, 1), "in-place counts");
+    assert_eq!((s.converted, s.kept, s.failed, s.moved), (5, 2, 1, 0), "in-place counts");
+    assert_eq!(std::fs::read(src.join("sub/broken.png")).unwrap(), b"still not a png", "not moved over existing");
+    assert_eq!(std::fs::read(errors.join("sub/broken.png")).unwrap(), b"not a png", "error folder untouched");
+    assert_eq!(log.parent(), Some(src.as_path()), "in-place log in input folder");
+    let errs = progress.errors_since(0);
+    assert!(errs[0].moved_to.is_none() && errs[0].error.contains("already exists"), "{:?}", errs[0]);
 
     std::fs::remove_dir_all(&root).unwrap();
 }

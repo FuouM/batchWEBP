@@ -12,6 +12,8 @@ Convert a folder of images to WebP: lossless, near-lossless or lossy, using ever
 - Lossy mode: VP8 limits the first partition (per-block modes) to 512 KiB. At effort 0–2 (libwebp `-m 0/1`), modes are chosen without that budget, so large, detailed images can exceed the limit (`VP8_ENC_ERROR_PARTITION0_OVERFLOW`, seen at 85 MP). Those images are re-encoded once at `-m 2`, where libwebp budgets the mode bits; that handled a worst-case 16380 px test image. If an image still does not fit, the original is kept.
 - Applies the EXIF orientation to the pixels, because the WebP has no EXIF. Metadata (EXIF, ICC) is not copied.
 - Writes to a temp file and renames it, and keeps the source mtime. Existing outputs are skipped, so you can stop a run and resume it. In place never overwrites: `a.png` and `a.jpg` both map to `a.webp`.
+- **Move failed files to an error folder** (on by default): a source that fails to decode or encode is moved to `<source>_errors` next to the source, keeping its subfolders, so the next run does not retry it. A file already in the error folder is never replaced; the source then stays where it is. Read and write errors leave the source in place.
+- Every run writes `batchwebp-log-<date>-<time>.txt` (local time) into the output folder, or into the source folder in place: settings, every failure and where it moved, and the totals.
 - Lossless means the visible pixels are identical. Fully transparent pixels can lose their hidden RGB, as with cwebp's default (`-exact` off).
 
 ## Effort
@@ -38,10 +40,10 @@ To publish a release, set the same version in `Cargo.toml`, `package.json` and `
 
 ```
 batchwebp <folder> [-o <out> | --in-place] [-m lossless|near|lossy] [-e 0-9] [--near 60] [-q 90]
-          [--no-recursive] [--always-webp] [--overwrite] [-j threads]
+          [--no-recursive] [--always-webp] [--overwrite] [--keep-failed] [-j threads]
 ```
 
-The exit code is 1 when any file failed. Each failure is printed at the end.
+The exit code is 1 when any file failed. Each failure is printed at the end, then the log path. `--keep-failed` leaves failed files where they are.
 
 ## Setup
 

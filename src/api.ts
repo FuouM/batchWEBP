@@ -11,6 +11,8 @@ export interface Options {
   recursive: boolean;
   keepSmallerOriginal: boolean;
   overwrite: boolean;
+  /** Move files that fail to decode to `<input>_errors`. */
+  moveFailed: boolean;
   threads: number;
 }
 
@@ -22,6 +24,7 @@ export interface Snapshot {
   kept: number;
   skipped: number;
   failed: number;
+  moved: number;
   bytesIn: number;
   bytesOut: number;
 }
@@ -29,6 +32,7 @@ export interface Snapshot {
 export interface FileError {
   path: string;
   error: string;
+  movedTo: string | null;
 }
 
 export interface Status {
@@ -38,6 +42,8 @@ export interface Status {
   progress: Snapshot;
   errors: FileError[];
   error: string | null;
+  /** Log file of a finished run. */
+  log: string | null;
 }
 
 export const api = {

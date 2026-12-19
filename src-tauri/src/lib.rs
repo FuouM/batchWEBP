@@ -13,8 +13,8 @@ struct Job {
     cancel: AtomicBool,
     progress: Progress,
     started: Instant,
-    /// Set when the run returns: elapsed time and the setup error, if any.
-    finished: Mutex<Option<(Duration, Option<String>)>>,
+    /// Set when the run returns: elapsed time and the log file, or the setup error.
+    finished: Mutex<Option<(Duration, Result<PathBuf, String>)>>,
 }
 
 #[derive(Default)]
@@ -35,8 +35,10 @@ struct Status {
     progress: Snapshot,
     /// Failures after the first `errors_from` the caller already has.
     errors: Vec<FileError>,
-    /// The run could not start (bad input or output folder).
+    /// The run could not start (bad input or output folder) or its log could not be written.
     error: Option<String>,
+    /// Log file of a finished run.
+    log: Option<PathBuf>,
 }
 
 #[tauri::command]
@@ -56,7 +58,7 @@ fn start(state: State<'_, AppState>, options: Options) -> Result<(), String> {
         .name("batchwebp-run".into())
         .spawn(move || {
             let result = batchwebp_core::run(&options, &job.cancel, &job.progress);
-            *job.finished.lock().unwrap_or_else(|e| e.into_inner()) = Some((job.started.elapsed(), result.err().map(|e| format!("{e:#}"))));
+            *job.finished.lock().unwrap_or_else(|e| e.into_inner()) = Some((job.started.elapsed(), result.map_err(|e| format!("{e:#}"))));
         })
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -73,9 +75,10 @@ fn cancel(state: State<'_, AppState>) {
 fn status(state: State<'_, AppState>, errors_from: usize) -> Option<Status> {
     let job = state.job()?;
     let finished = job.finished.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let (running, elapsed, error) = match finished {
-        Some((elapsed, error)) => (false, elapsed, error),
-        None => (true, job.started.elapsed(), None),
+    let (running, elapsed, log, error) = match finished {
+        Some((elapsed, Ok(log))) => (false, elapsed, Some(log), None),
+        Some((elapsed, Err(error))) => (false, elapsed, None, Some(error)),
+        None => (true, job.started.elapsed(), None, None),
     };
     Some(Status {
         running,
@@ -84,6 +87,7 @@ fn status(state: State<'_, AppState>, errors_from: usize) -> Option<Status> {
         progress: job.progress.snapshot(),
         errors: job.progress.errors_since(errors_from),
         error,
+        log,
     })
 }
 

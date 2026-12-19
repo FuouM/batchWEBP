@@ -53,6 +53,7 @@ export function App() {
   const [recursive, setRecursive] = createSignal(true);
   const [keepSmaller, setKeepSmaller] = createSignal(true);
   const [overwrite, setOverwrite] = createSignal(false);
+  const [moveFailed, setMoveFailed] = createSignal(true);
 
   const [status, setStatus] = createSignal<Status | null>(null);
   const [errors, setErrors] = createSignal<FileError[]>([]);
@@ -90,6 +91,7 @@ export function App() {
       recursive: recursive(),
       keepSmallerOriginal: keepSmaller(),
       overwrite: overwrite(),
+      moveFailed: moveFailed(),
       threads: 0,
     };
     try {
@@ -163,6 +165,12 @@ export function App() {
               <Button text="Browse" icon={<Icon name="folder" />} onClick={() => void pickFolder(setInput, input())} />
             </div>
             <SettingsToggleRow label="Include subfolders" checked={recursive()} onChange={setRecursive} divider />
+            <SettingsToggleRow
+              label="Move failed files to an error folder"
+              desc="Files that fail to decode go to <source>_errors next to the source, keeping their subfolders."
+              checked={moveFailed()}
+              onChange={setMoveFailed}
+            />
           </GroupBox>
 
           <GroupBox title={<IconText icon={<Icon name="box-arrow-right" />}>Output</IconText>}>
@@ -269,7 +277,7 @@ export function App() {
         <Show when={status()?.error}>{(msg) => <Banner tone="error">{msg()}</Banner>}</Show>
         <Show when={status() && !status()!.running && !status()!.error}>
           <Banner tone={status()!.cancelled ? "warn" : "ok"}>
-            {status()!.cancelled ? "Stopped" : "Done"} in {formatDuration(status()!.elapsedMs)}.
+            {status()!.cancelled ? "Stopped" : "Done"} in {formatDuration(status()!.elapsedMs)}. Log: {status()!.log}
           </Banner>
         </Show>
 
@@ -281,7 +289,11 @@ export function App() {
               <StatCard variant="success" value={`${s().savedPct.toFixed(1)}%`} label={`${formatBytes(s().saved)} saved`} />
               <StatCard variant="primary" value={s().converted.toLocaleString()} label="Converted" />
               <StatCard variant="neutral" value={(s().kept + s().skipped).toLocaleString()} label={`Kept ${s().kept} · Skipped ${s().skipped}`} />
-              <StatCard variant={s().failed > 0 ? "danger" : "neutral"} value={s().failed.toLocaleString()} label="Failed" />
+              <StatCard
+                variant={s().failed > 0 ? "danger" : "neutral"}
+                value={s().failed.toLocaleString()}
+                label={s().moved > 0 ? `Failed · ${s().moved} moved` : "Failed"}
+              />
             </div>
           )}
         </Show>
@@ -291,9 +303,9 @@ export function App() {
             <div class="bw-errors">
               <For each={errors()}>
                 {(e) => (
-                  <div class="bw-error" title={e.path}>
+                  <div class="bw-error" title={e.movedTo ? `${e.path}\nMoved to ${e.movedTo}` : e.path}>
                     <span class="bw-error-path">{e.path}</span>
-                    <span class="bw-error-msg">{e.error}</span>
+                    <span class="bw-error-msg">{e.movedTo ? `${e.error} (moved)` : e.error}</span>
                   </div>
                 )}
               </For>

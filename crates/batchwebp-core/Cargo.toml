@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+chrono.workspace = true
 crossbeam-channel.workspace = true
 ignore.workspace = true
 image.workspace = true

@@ -38,6 +38,9 @@ struct Cli {
     /// Replace existing outputs (output folder only).
     #[arg(long)]
     overwrite: bool,
+    /// Leave files that fail to decode where they are (default: move them to <input>_errors).
+    #[arg(long)]
+    keep_failed: bool,
     /// Worker threads (0 = all cores).
     #[arg(short = 'j', long, default_value_t = 0)]
     threads: usize,
@@ -65,6 +68,7 @@ fn main() -> anyhow::Result<()> {
         recursive: !cli.no_recursive,
         keep_smaller_original: !cli.always_webp,
         overwrite: cli.overwrite,
+        move_failed: !cli.keep_failed,
         threads: cli.threads,
     };
 
@@ -84,8 +88,11 @@ fn main() -> anyhow::Result<()> {
     eprintln!();
     for e in progress.errors_since(0) {
         eprintln!("FAILED {}: {}", e.path, e.error);
+        if let Some(dest) = e.moved_to {
+            eprintln!("       moved to {dest}");
+        }
     }
-    result?;
+    eprintln!("Log: {}", result?.display());
     if s.failed > 0 {
         std::process::exit(1);
     }
@@ -97,13 +104,14 @@ fn print_line(s: &Snapshot, elapsed: Duration) {
     let saved = if s.bytes_in > 0 { 100.0 * (1.0 - s.bytes_out as f64 / s.bytes_in as f64) } else { 0.0 };
     let total = if s.scanning { format!("{}+", s.found) } else { s.found.to_string() };
     eprint!(
-        "\r{}/{} | converted {} kept {} skipped {} failed {} | {} -> {} ({saved:.1}% saved) | {rate:.0} img/s   ",
+        "\r{}/{} | converted {} kept {} skipped {} failed {} (moved {}) | {} -> {} ({saved:.1}% saved) | {rate:.0} img/s   ",
         s.done,
         total,
         s.converted,
         s.kept,
         s.skipped,
         s.failed,
+        s.moved,
         mib(s.bytes_in),
         mib(s.bytes_out),
     );

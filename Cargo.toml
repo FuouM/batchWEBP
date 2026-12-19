@@ -12,6 +12,7 @@ repository = "https://github.com/FuouM/batchWEBP"
 [workspace.dependencies]
 batchwebp-core = { path = "crates/batchwebp-core" }
 anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4", features = ["derive"] }
 crossbeam-channel = "0.5"
 ignore = "0.4"
